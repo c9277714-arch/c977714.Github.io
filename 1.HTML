@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<title>🐍 เกมงูคณิต 50 ช่อง</title>
+
+<style>
+body{
+  margin:0;
+  font-family:Arial;
+  background:linear-gradient(135deg,#4e73ff,#8f94fb);
+  color:white;
+  text-align:center;
+}
+
+h1{margin:15px;}
+
+.container{
+  display:flex;
+  justify-content:center;
+  gap:30px;
+}
+
+.board{
+  width:500px;
+  display:grid;
+  grid-template-columns:repeat(10,1fr);
+  gap:3px;
+  background:#222;
+  padding:5px;
+  border-radius:10px;
+}
+
+.cell{
+  background:#fff;
+  color:#333;
+  height:50px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  font-size:12px;
+  font-weight:bold;
+  position:relative;
+  border-radius:5px;
+}
+
+.cell:nth-child(even){
+  background:#e9f0ff;
+}
+
+.p1{
+  position:absolute;
+  bottom:2px;
+  right:4px;
+  font-size:16px;
+}
+
+.p2{
+  position:absolute;
+  top:2px;
+  left:4px;
+  font-size:16px;
+}
+
+.panel{
+  width:250px;
+  background:rgba(255,255,255,0.15);
+  padding:15px;
+  border-radius:10px;
+}
+
+.math{
+  font-size:22px;
+  font-weight:bold;
+  margin:10px 0;
+}
+
+#timer{
+  font-size:20px;
+  color:yellow;
+}
+
+.status{
+  margin-top:15px;
+  font-size:18px;
+}
+
+input{
+  padding:5px;
+  font-size:16px;
+  width:70px;
+  text-align:center;
+  border-radius:6px;
+  border:none;
+}
+
+button{
+  margin-top:8px;
+  padding:6px 12px;
+  font-size:14px;
+  border:none;
+  border-radius:6px;
+  background:#ff9800;
+  color:white;
+  cursor:pointer;
+}
+
+button:hover{background:#e68900;}
+
+select{
+  padding:5px;
+}
+
+/* Popup */
+#popupOverlay{
+  position:fixed;
+  top:0;
+  left:0;
+  width:100%;
+  height:100%;
+  background:rgba(0,0,0,0.4);
+  display:none;
+  align-items:center;
+  justify-content:center;
+  z-index:999;
+}
+
+#popupBox{
+  background:white;
+  color:#333;
+  padding:25px 40px;
+  border-radius:15px;
+  font-size:20px;
+  font-weight:bold;
+  box-shadow:0 10px 30px rgba(0,0,0,0.3);
+  animation:fadeIn 0.25s ease;
+}
+
+@keyframes fadeIn{
+  from{transform:scale(0.8);opacity:0;}
+  to{transform:scale(1);opacity:1;}
+}
+</style>
+</head>
+
+<body>
+
+<h1>🐍 เกมงูคณิต แข่งกับ AI 🤖</h1>
+
+ระดับ AI:
+<select onchange="setDifficulty(this.value)">
+  <option value="0">ง่ายมาก</option>
+  <option value="1">ง่าย</option>
+  <option value="2" selected>ปานกลาง</option>
+  <option value="3">ยาก</option>
+  <option value="4">โกงขั้นเทพ</option>
+</select>
+<button onclick="startGame()">เริ่มเกม</button>
+
+<br><br>
+
+<div class="container">
+  <div>
+    <div class="board" id="board"></div>
+
+    <div class="status">
+      👤 ผู้เล่น: ช่อง <span id="playerStatus">1</span>
+      &nbsp;&nbsp;|&nbsp;&nbsp;
+      🤖 AI: ช่อง <span id="aiStatus">1</span>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div id="questionBox"></div>
+    ⏳ เวลา: <span id="timer">10</span>
+    <br><br>
+    <input type="number" id="answerInput" min="1" max="6">
+    <br>
+    <button onclick="submitAnswer()">ส่งคำตอบ</button>
+  </div>
+</div>
+
+<div id="popupOverlay">
+  <div id="popupBox"></div>
+</div>
+
+<script>
+const BOARD_SIZE=50;
+const OBSTACLE_COUNT=20;
+
+let playerPos=1;
+let aiPos=1;
+let currentAnswer;
+let timer;
+let timeLeft=10;
+let aiDifficulty=2;
+let obstacles={};
+
+const snakes={47:30,44:25,38:18,29:10};
+const ladders={3:22,8:26,15:35,21:41};
+
+const board=document.getElementById("board");
+
+for(let row=5;row>=1;row--){
+  let start=(row-1)*10+1;
+  let end=row*10;
+  let nums=[];
+  for(let i=start;i<=end;i++) nums.push(i);
+  if(row%2===0) nums.reverse();
+
+  nums.forEach(num=>{
+    const cell=document.createElement("div");
+    cell.className="cell";
+    cell.id="cell"+num;
+    cell.innerText=num;
+    board.appendChild(cell);
+  });
+}
+
+function showPopup(message){
+  const overlay=document.getElementById("popupOverlay");
+  const box=document.getElementById("popupBox");
+  box.innerHTML=message;
+  overlay.style.display="flex";
+  setTimeout(()=>overlay.style.display="none",1500);
+}
+
+function setDifficulty(level){
+  aiDifficulty=parseInt(level);
+}
+
+function generateObstacles(){
+  obstacles={};
+  while(Object.keys(obstacles).length<OBSTACLE_COUNT){
+    let r=Math.floor(Math.random()*(BOARD_SIZE-2))+2;
+    if(!snakes[r] && !ladders[r]) obstacles[r]=true;
+  }
+}
+
+function startGame(){
+  playerPos=1;
+  aiPos=1;
+  generateObstacles();
+  updateBoard();
+  nextTurn();
+}
+
+function nextTurn(){
+  document.getElementById("answerInput").value="";
+  const q=generateQuestion();
+  currentAnswer=q.answer;
+  document.getElementById("questionBox").innerHTML=
+    `<div class="math">${q.question}</div>`;
+  startTimer();
+}
+
+function startTimer(){
+  timeLeft=10;
+  document.getElementById("timer").innerText=timeLeft;
+  clearInterval(timer);
+  timer=setInterval(()=>{
+    timeLeft--;
+    document.getElementById("timer").innerText=timeLeft;
+    if(timeLeft<=0){
+      clearInterval(timer);
+      playerPos-=2;
+      if(playerPos<1) playerPos=1;
+      playerPos=checkSpecial(playerPos);
+      updateBoard();
+      aiTurn();
+    }
+  },1000);
+}
+
+function submitAnswer(){
+  let val=document.getElementById("answerInput").value;
+  if(val==="") return;
+  clearInterval(timer);
+  let ans=parseInt(val);
+
+  if(ans===currentAnswer){
+    playerPos+=currentAnswer;
+  }else{
+    playerPos-=1;
+  }
+
+  if(playerPos<1) playerPos=1;
+  playerPos=checkSpecial(playerPos);
+  updateBoard();
+
+  if(checkWin()) return;
+  setTimeout(aiTurn,1000);
+}
+
+function aiTurn(){
+  const q=generateQuestion();
+  currentAnswer=q.answer;
+
+  setTimeout(()=>{
+    let chance=[0.4,0.6,0.75,0.9,0.99][aiDifficulty];
+    if(Math.random()<chance){
+      aiPos+=currentAnswer;
+    }else{
+      aiPos-=1;
+    }
+
+    if(aiPos<1) aiPos=1;
+    aiPos=checkSpecial(aiPos);
+    updateBoard();
+
+    if(checkWin()) return;
+    nextTurn();
+  },1500);
+}
+
+function generateQuestion(){
+  let answer=Math.floor(Math.random()*6)+1;
+  let questionText="";
+
+  if(aiDifficulty===0){
+    let a=Math.floor(Math.random()*3)+1;
+    questionText=`${answer*a} ÷ ${a}`;
+  }
+  else if(aiDifficulty===1){
+    let a=Math.floor(Math.random()*5)+1;
+    questionText=`${answer*a} ÷ ${a}`;
+  }
+  else if(aiDifficulty===2){
+    let a=Math.floor(Math.random()*8)+2;
+    questionText=`(${answer*a}) ÷ ${a}`;
+  }
+  else if(aiDifficulty===3){
+    let a=Math.floor(Math.random()*10)+3;
+    let b=Math.floor(Math.random()*5)+1;
+    questionText=`(${answer*a}+${b*a}) ÷ ${a} - ${b}`;
+  }
+  else{
+    let a=Math.floor(Math.random()*10)+5;
+    let b=Math.floor(Math.random()*6)+1;
+    let c=Math.floor(Math.random()*3)+1;
+    questionText=`((${answer*a}+${b*a}) ÷ ${a} - ${b}) × ${c} ÷ ${c}`;
+  }
+
+  return {question:questionText,answer};
+}
+
+function checkSpecial(pos){
+
+  if(ladders[pos]){
+    showPopup("🪜 บันได! ขึ้นไป!");
+    pos=ladders[pos];
+  }
+
+  if(snakes[pos]){
+    showPopup("🐍 งู! ถอยลง!");
+    pos=snakes[pos];
+  }
+
+  if(obstacles[pos]){
+    let type=Math.floor(Math.random()*4);
+
+    if(type===0){
+      pos-=5;
+      showPopup("⚠ อุปสรรค! ถอย 5 ช่อง");
+    }
+    if(type===1){
+      pos+=2;
+      showPopup("✨ โบนัส! เดินเพิ่ม 2 ช่อง");
+    }
+    if(type===2){
+      pos=1;
+      showPopup("💀 กลับจุดเริ่มต้น!");
+    }
+    if(type===3){
+      pos=Math.floor(Math.random()*10)+1;
+      showPopup("🎲 สุ่มไปช่อง 1-10!");
+    }
+  }
+
+  if(pos>BOARD_SIZE) pos=BOARD_SIZE;
+  if(pos<1) pos=1;
+
+  return pos;
+}
+
+function checkWin(){
+  if(playerPos>=BOARD_SIZE){
+    showPopup("🎉 คุณชนะ!");
+    setTimeout(startGame,2000);
+    return true;
+  }
+  if(aiPos>=BOARD_SIZE){
+    showPopup("🤖 AI ชนะ!");
+    setTimeout(startGame,2000);
+    return true;
+  }
+  return false;
+}
+
+function updateBoard(){
+  document.querySelectorAll(".cell").forEach(c=>{
+    let n=parseInt(c.innerText);
+    c.innerHTML=n;
+
+    if(obstacles[n]) c.style.background="#ffb3b3";
+    else c.style.background="";
+  });
+
+  document.getElementById("cell"+playerPos).innerHTML+=`<div class="p1">😀</div>`;
+  document.getElementById("cell"+aiPos).innerHTML+=`<div class="p2">🤖</div>`;
+
+  document.getElementById("playerStatus").innerText=playerPos;
+  document.getElementById("aiStatus").innerText=aiPos;
+}
+</script>
+
+</body>
+</html>
